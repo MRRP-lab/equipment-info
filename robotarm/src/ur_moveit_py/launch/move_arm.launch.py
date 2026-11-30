@@ -45,6 +45,12 @@ def generate_launch_description():
         .robot_description_kinematics(
             file_path=os.path.join(pkg_share, "config", "kinematics.yaml")
         )
+        .joint_limits(
+            file_path=os.path.join(pkg_share, "config", "joint_limits.yaml")
+        )
+        .pilz_cartesian_limits(
+            file_path=os.path.join(pkg_share, "config", "pilz_cartesian_limits.yaml")
+        )
         .trajectory_execution(
             file_path=os.path.join(pkg_share, "config", "moveit_controllers.yaml")
         )
@@ -54,32 +60,8 @@ def generate_launch_description():
     # Convert to dictionary and override planning_pipelines for MoveItPy's expected schema
     moveit_params = moveit_config.to_dict()
     moveit_params["planning_pipelines"] = {
-        "pipeline_names": ["ompl"],
+        "pipeline_names": ["ompl", "pilz_industrial_motion_planner"],
     }
-    moveit_params["ompl"] = {
-        "planning_plugin": "ompl_interface/OMPLPlanner",
-        "request_adapters": (
-            "default_planner_request_adapters/AddTimeOptimalParameterization "
-            "default_planner_request_adapters/FixWorkspaceBounds "
-            "default_planner_request_adapters/FixStartStateBounds "
-            "default_planner_request_adapters/FixStartStateCollision "
-            "default_planner_request_adapters/FixStartStatePathConstraints"
-        ),
-        "start_state_max_bounds_error": 0.1,
-    }
-
-    # Default plan request parameters required by MoveItPy
-    moveit_py_plan_params = {
-        "plan_request_params": {
-            "planning_pipeline": "ompl",
-            "planner_id": "RRTConnectkConfigDefault",
-            "planning_time": 10.0,
-            "planning_attempts": 5,
-            "max_velocity_scaling_factor": 0.2,
-            "max_acceleration_scaling_factor": 0.2,
-        }
-    }
-
     # Merge your custom OMPL planner profiles if present
     ompl_profiles = load_yaml("ur_moveit_py", "config/ompl_planning.yaml")
     if ompl_profiles:
@@ -87,6 +69,31 @@ def generate_launch_description():
             moveit_params["ompl"].update(ompl_profiles["ompl"])
         else:
             moveit_params["ompl"].update(ompl_profiles)
+    # Load custom PILZ planner profile
+    pilz_params = load_yaml("ur_moveit_py", "config/pilz_planning.yaml")
+    moveit_params["pilz_industrial_motion_planner"].update(pilz_params)
+
+    # Default plan request parameters required by MoveItPy
+    moveit_py_plan_params = {
+        "plan_request_params": {
+            "planning_pipeline": "ompl",
+            "planner_id": "RRTstarkConfigDefault",
+            "planning_time": 3.0,
+            "planning_attempts": 2,
+            "max_velocity_scaling_factor": 0.2,
+            "max_acceleration_scaling_factor": 0.2,
+        },
+        "pilz_lin": {
+            "plan_request_params": {
+                "planning_pipeline": "pilz_industrial_motion_planner",
+                "planner_id": "LIN",
+                "planning_time": 1.0,
+                "planning_attempts": 1,
+                "max_velocity_scaling_factor": 0.2,
+                "max_acceleration_scaling_factor": 0.2,
+             }
+        },
+    }
 
     move_arm_node = Node(
         package="ur_moveit_py",

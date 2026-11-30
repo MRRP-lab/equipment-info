@@ -10,3 +10,19 @@ response_adapters:
   - default_planning_response_adapters/AddTimeOptimalParameterization
   - default_planning_response_adapters/ValidateSolution
   - default_planning_response_adapters/DisplayMotionPath
+
+planner_configs:
+    RRTstarkConfigDefault:
+        type: geometric::RRTstar
+        range: 0.0                    # 0.0 = let OMPL pick a default step size
+        goal_bias: 0.1
+        delay_collision_checking: 1
+    RRTConnectkConfigDefault:
+        type: geometric::RRTConnect
+        range: 0.0
+
+ur_manipulator:
+  default_planner_config: RRTstarkConfigDefault
+  planner_configs:
+    - RRTstarkConfigDefault
+    - RRTConnectkConfigDefault

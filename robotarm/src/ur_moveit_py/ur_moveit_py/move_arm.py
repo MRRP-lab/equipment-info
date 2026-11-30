@@ -18,12 +18,23 @@ def main(args=None):
     # Instantiate MoveItPy
     # This automatically processes the robot_description and parameters from the launch context
     ur3e = MoveItPy(node_name="ur3e_moveit_py_node")
+    lin_params = PlanRequestParameters(ur3e, "pilz_lin")
+
+    def execute_move(plan_to_pose, name="pose"):
+        if plan_to_pose:
+            logger.info(f"Executing movement to {name}...")
+            ur3e.execute(plan_to_pose.trajectory, controllers=active_controllers)
+            logger.info("Movement complete!")
+        else:
+            logger.error("Planning failed!")
+
     time.sleep(2.0) # give time for action client to connect to Gazebo
 
     # access the primary arm planning group
     arm = ur3e.get_planning_component("ur_manipulator")
 
     # Command a move to the 'home' pose first to ensure a known start state
+    # uses OMPL RRT solver since it's hard to find a straight line path to home from arbitrary starting point
     logger.info("Setting goal state to 'home'...")
     arm.set_start_state_to_current_state()
     arm.set_goal_state(configuration_name="home")
@@ -31,11 +42,7 @@ def main(args=None):
     logger.info("Planning trajectory to 'home'...")
     plan_to_home = arm.plan()
 
-    if plan_to_home:
-        logger.info("Executing movement to 'home'...")
-        ur3e.execute(plan_to_home.trajectory, controllers=active_controllers)
-    else:
-        logger.error("Planning to 'home' failed!")
+    execute_move(plan_to_home, "home")
 
     # Plan and move to a Pose Goal defined on the end effector
     logger.info("Setting goal state to pose...")
@@ -60,20 +67,23 @@ def main(args=None):
     pose_goal.pose.orientation.w = 0.02
     pose_goal.pose.position.x = -0.08
     pose_goal.pose.position.y = 0.45
-    pose_goal.pose.position.z = 0.25
+    pose_goal.pose.position.z = 0.05
     arm.set_goal_state(pose_stamped_msg=pose_goal, pose_link="tool0")
 
     logger.info("Planning trajectory to pose...")
-    plan_to_pose = arm.plan()
+    plan_to_pose = arm.plan() # use OMPL to get to 
 
-    if plan_to_pose:
-        logger.info("Executing movement to pose goal...")
-        ur3e.execute(plan_to_pose.trajectory, controllers=active_controllers)
-        logger.info("Movement complete!")
-    else:
-        logger.error("Planning to pose failed!")
+    execute_move(plan_to_pose, "ready to draw")
 
-    # 6. Shutdown cleanly
+    # move linearly from ready position
+    pose_goal.pose.position.x = -0.08
+    pose_goal.pose.position.y = 0.25
+    arm.set_goal_state(pose_stamped_msg=pose_goal, pose_link="tool0")
+    plan_to_pose = arm.plan(single_plan_parameters=lin_params) # use PILZ for linear motion
+
+    execute_move(plan_to_pose, "next position")
+
+    # Shutdown cleanly
     rclpy.shutdown()
 
 
